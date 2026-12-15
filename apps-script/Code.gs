@@ -16,7 +16,7 @@
  * 이름·의견이 담긴 명단(admin)은 비밀번호가 맞을 때만 돌려줍니다.
  */
 
-const VERSION = 2; // 2: 날짜 중복 선택
+const VERSION = 3; // 2: 날짜 중복 선택, 3: 관리자 삭제
 const SHEET_NAME = '투표';
 const HEADER = ['이름', '날짜', '장소', '기타 의견', '처음 제출', '마지막 제출', '수정 횟수'];
 
@@ -38,6 +38,7 @@ function doPost(e) {
   if (p.action === 'summary') return json_(summary_(readRecords_()));
   if (p.action === 'vote') return json_(vote_(p));
   if (p.action === 'admin') return json_(admin_(p));
+  if (p.action === 'delete') return json_(delete_(p));
   return json_({ ok: false, error: '알 수 없는 요청입니다.' });
 }
 
@@ -80,14 +81,44 @@ function vote_(p) {
   }
 }
 
-function admin_(p) {
+function checkAdmin_(p) {
   const pw = PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD');
   if (!pw) return { ok: false, error: '스크립트 속성에 ADMIN_PASSWORD 가 설정되지 않았습니다.' };
   if (String(p.password || '') !== pw) {
     Utilities.sleep(800); // 비밀번호 대입 속도 늦추기
     return { ok: false, error: 'unauthorized' };
   }
+  return null;
+}
+
+function admin_(p) {
+  const denied = checkAdmin_(p);
+  if (denied) return denied;
   return { ok: true, records: readRecords_() };
+}
+
+// 관리자 전용: 이름이 일치하는 투표 한 줄을 시트에서 삭제
+function delete_(p) {
+  const denied = checkAdmin_(p);
+  if (denied) return denied;
+  const key = norm_(p.name);
+  if (!key) return { ok: false, error: '삭제할 이름이 없습니다.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const sh = sheet_();
+    const values = sh.getDataRange().getValues();
+    for (let i = values.length - 1; i >= 1; i--) {
+      if (norm_(values[i][0]) === key) {
+        sh.deleteRow(i + 1);
+        SpreadsheetApp.flush();
+        return { ok: true, deleted: true, records: readRecords_() };
+      }
+    }
+    return { ok: false, error: '해당 이름의 투표를 찾지 못했습니다.' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function summary_(records) {

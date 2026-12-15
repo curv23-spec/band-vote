@@ -56,6 +56,14 @@
       demoSave(rs);
       return { ok: true, updated, summary: summarize(rs) };
     }
+    if (payload.action === 'delete') {
+      if (payload.password !== DEMO_ADMIN_PASSWORD) return { ok: false, error: 'unauthorized' };
+      const j = rs.findIndex((r) => normName(r.name) === normName(payload.name));
+      if (j < 0) return { ok: false, error: '해당 이름의 투표를 찾지 못했습니다.' };
+      rs.splice(j, 1);
+      demoSave(rs);
+      return { ok: true, deleted: true, records: rs };
+    }
     if (payload.action === 'admin') {
       if (payload.password !== DEMO_ADMIN_PASSWORD) return { ok: false, error: 'unauthorized' };
       return { ok: true, records: rs };
@@ -95,6 +103,7 @@
     // date(첫 날짜)도 함께 보내 예전 버전 Apps Script 와도 호환되게 함
     submitVote: (v) => call({ action: 'vote', ...v, date: (v.dates || [])[0] || '' }),
     getAdmin: (password) => call({ action: 'admin', password }),
+    deleteVote: (password, name) => call({ action: 'delete', password, name }),
     resetDemo: () => localStorage.removeItem(DEMO_KEY),
   };
 })();

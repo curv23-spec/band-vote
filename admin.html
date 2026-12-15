@@ -39,7 +39,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>이름</th><th>날짜</th><th>장소</th><th>기타 의견</th><th>마지막 제출</th></tr></thead>
+            <thead><tr><th>이름</th><th>날짜</th><th>장소</th><th>기타 의견</th><th>마지막 제출</th><th></th></tr></thead>
             <tbody id="rows"></tbody>
           </table>
         </div>
@@ -103,7 +103,8 @@
           <td class="nowrap"><span class="pill">${esc(venueLabel(r.venue))}</span></td>
           <td class="comment">${esc(r.comment) || '<span class="edited">-</span>'}</td>
           <td class="nowrap">${esc(fmt(r.updatedAt))}${r.edits ? `<div class="edited">수정 ${r.edits}회</div>` : ''}</td>
-        </tr>`).join('') : '<tr><td colspan="5" class="empty">아직 투표가 없어요.</td></tr>';
+          <td class="nowrap"><button type="button" class="del-btn" data-name="${esc(r.name)}">삭제</button></td>
+        </tr>`).join('') : '<tr><td colspan="6" class="empty">아직 투표가 없어요.</td></tr>';
 
       const block = (title, arr) => `<div class="result-group"><h3>${title}</h3>` + arr.map((a) => `
         <div class="bar-row"><div class="bar-top"><span class="name">${esc(a.name)}</span><span class="n">${a.n}표</span></div>
@@ -135,6 +136,29 @@
         $('loginBtn').disabled = false; $('refreshBtn').disabled = false;
       }
     }
+
+    // 투표 삭제 (테스트 데이터 정리용) — 되돌릴 수 없으므로 한 번 더 확인
+    $('rows').addEventListener('click', async (e) => {
+      const btn = e.target.closest('.del-btn');
+      if (!btn) return;
+      const name = btn.dataset.name;
+      if (!confirm(`"${name}" 님의 투표를 삭제할까요?\n시트에서도 지워지고 되돌릴 수 없어요.`)) return;
+      btn.disabled = true; btn.textContent = '삭제 중…';
+      try {
+        const res = await BV.deleteVote(sessionStorage.getItem(KEY) || '', name);
+        if (!res.ok) {
+          const old = /알 수 없는 요청/.test(res.error || '');
+          alert(old ? '삭제 기능이 아직 서버에 없어요. Apps Script를 새 Code.gs로 바꾸고 "새 버전"으로 재배포해 주세요.' : '삭제하지 못했어요: ' + res.error);
+          btn.disabled = false; btn.textContent = '삭제';
+          return;
+        }
+        records = res.records || [];
+        render();
+      } catch (err) {
+        alert('삭제하지 못했어요: ' + err.message);
+        btn.disabled = false; btn.textContent = '삭제';
+      }
+    });
 
     $('loginForm').addEventListener('submit', (e) => { e.preventDefault(); load($('pw').value); });
     $('refreshBtn').addEventListener('click', () => load(sessionStorage.getItem(KEY) || ''));
