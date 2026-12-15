@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>1월 밴드 워크샵 · 합주 투표</title>
+  <meta name="description" content="1월 밴드 All-day 워크샵 + 합주 일자·장소 투표">
+  <meta property="og:title" content="1월 밴드 워크샵 · 합주 투표">
+  <meta property="og:description" content="날짜(1/6 · 1/13)와 장소를 골라 주세요">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="wrap">
+    <div class="eyebrow">January Band Workshop</div>
+    <h1>1월 밴드 All-day<br>워크샵 + 합주 투표</h1>
+    <p class="lead">날짜와 장소를 하나씩 골라 주세요. 같은 이름으로 다시 투표하면 이전 투표가 수정됩니다.</p>
+
+    <div class="banner" id="demoBanner" hidden>
+      <b>미리보기 모드</b> · 투표가 지금 이 브라우저에만 저장됩니다. 실제 서비스에서는 구글 시트에 모입니다.
+    </div>
+
+    <div class="done" id="doneBox" hidden></div>
+
+    <form id="voteForm" novalidate>
+      <section class="card">
+        <div class="q-head"><span class="q-num">1</span><h2 class="q-title">이름<span class="req">*</span></h2></div>
+        <p class="q-hint">이름은 관리자만 볼 수 있어요.</p>
+        <input type="text" id="name" name="name" maxlength="30" autocomplete="name" placeholder="예: 홍길동" required>
+      </section>
+
+      <section class="card">
+        <div class="q-head"><span class="q-num">2</span><h2 class="q-title">날짜 선택<span class="req">*</span></h2></div>
+        <div class="options two" id="dateOptions"></div>
+      </section>
+
+      <section class="card">
+        <div class="q-head"><span class="q-num">3</span><h2 class="q-title">장소 선택<span class="req">*</span></h2></div>
+        <p class="q-hint">아래 비교표를 보고 골라 주세요. 누르면 크게 볼 수 있어요.</p>
+        <a class="info-img" href="assets/venues.jpg" target="_blank" rel="noopener">
+          <img src="assets/venues.jpg" width="1080" height="1831" alt="1월 평일 밴드 합주·뒤풀이 장소 비교: 그린하모니(가평, 평일 4인 12만 원), 아트파이 라이브하우스(신대방역, 평일 종일 14만 원), 스튜디오 아지트(남성역·사당역, 6시간 30만 원)">
+        </a>
+        <div style="height:16px"></div>
+        <div class="options" id="venueOptions"></div>
+      </section>
+
+      <section class="card">
+        <div class="q-head"><span class="q-num">4</span><h2 class="q-title">기타 의견</h2></div>
+        <p class="q-hint">선택 사항이에요. 하고 싶은 곡, 준비물, 불가능한 시간 등 자유롭게 적어 주세요.</p>
+        <textarea id="comment" name="comment" maxlength="1000" placeholder="자유롭게 적어 주세요"></textarea>
+      </section>
+
+      <button class="btn" type="submit" id="submitBtn">투표하기</button>
+      <div class="msg" id="formMsg" role="status" aria-live="polite"></div>
+    </form>
+
+    <section class="card" id="resultCard" hidden style="margin-top:14px">
+      <div class="q-head"><h2 class="q-title">현재 투표 현황</h2></div>
+      <div id="results"></div>
+    </section>
+
+    <div style="margin-top:12px">
+      <button class="btn ghost" type="button" id="toggleResults">현재 투표 현황 보기</button>
+    </div>
+
+    <p class="foot"><a href="admin.html">관리자</a></p>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script>
+  (function () {
+    const BV = window.BandVote;
+    const $ = (id) => document.getElementById(id);
+    const MINE = 'bandvote-mine-v1';
+
+    if (BV.DEMO) $('demoBanner').hidden = false;
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    $('dateOptions').innerHTML = BV.DATES.map((d) => `
+      <label class="opt"><input type="radio" name="date" value="${d.id}">
+        <span class="box"><span class="dot"></span><span><span class="label">${esc(d.label)}</span><span class="meta">${esc(d.day)}</span></span></span>
+      </label>`).join('');
+
+    $('venueOptions').innerHTML = BV.VENUES.map((v) => `
+      <label class="opt"><input type="radio" name="venue" value="${v.id}">
+        <span class="box"><span class="dot"></span><span class="label">${esc(v.name)}</span></span>
+      </label>`).join('');
+
+    // 이 기기에서 이전에 한 투표가 있으면 미리 채워 두기 (수정하기 쉽게)
+    let mine = null;
+    try { mine = JSON.parse(localStorage.getItem(MINE)); } catch {}
+    if (mine) {
+      $('name').value = mine.name || '';
+      $('comment').value = mine.comment || '';
+      const d = document.querySelector(`input[name=date][value="${mine.date}"]`); if (d) d.checked = true;
+      const v = document.querySelector(`input[name=venue][value="${mine.venue}"]`); if (v) v.checked = true;
+      $('doneBox').textContent = `${mine.name} 님은 이미 투표했어요. 내용을 바꿔서 다시 제출하면 수정됩니다.`;
+      $('doneBox').hidden = false;
+      $('submitBtn').textContent = '투표 수정하기';
+    }
+
+    function renderResults(sum) {
+      const group = (title, items, counts) => {
+        const max = Math.max(0, ...items.map((it) => counts[it.id] || 0));
+        const total = items.reduce((a, it) => a + (counts[it.id] || 0), 0);
+        return `<div class="result-group"><h3>${title}</h3>` + items.map((it) => {
+          const n = counts[it.id] || 0;
+          const pct = total ? Math.round((n / total) * 100) : 0;
+          const lead = n > 0 && n === max ? ' lead-opt' : '';
+          return `<div class="bar-row${lead}"><div class="bar-top"><span class="name">${esc(it.label || it.name)}</span><span class="n">${n}표 · ${pct}%</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+        }).join('') + '</div>';
+      };
+      $('results').innerHTML =
+        group('날짜', BV.DATES, sum.dates || {}) +
+        group('장소', BV.VENUES, sum.venues || {}) +
+        `<div class="total">지금까지 ${sum.total || 0}명 참여 · 누가 어디에 투표했는지는 공개되지 않아요.</div>`;
+      $('resultCard').hidden = false;
+      $('toggleResults').textContent = '현황 새로고침';
+    }
+
+    async function loadResults() {
+      $('toggleResults').disabled = true;
+      try {
+        const sum = await BV.getSummary();
+        if (!sum.ok) throw new Error(sum.error || '불러오기 실패');
+        renderResults(sum);
+      } catch (e) {
+        $('formMsg').className = 'msg err';
+        $('formMsg').textContent = '현황을 불러오지 못했어요: ' + e.message;
+      } finally {
+        $('toggleResults').disabled = false;
+      }
+    }
+    $('toggleResults').addEventListener('click', loadResults);
+
+    $('voteForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const vote = {
+        name: $('name').value.trim(),
+        date: (document.querySelector('input[name=date]:checked') || {}).value || '',
+        venue: (document.querySelector('input[name=venue]:checked') || {}).value || '',
+        comment: $('comment').value.trim(),
+      };
+      const err = BV.validate(vote);
+      const msg = $('formMsg');
+      if (err) {
+        msg.className = 'msg err'; msg.textContent = err;
+        if (!vote.name) $('name').focus();
+        return;
+      }
+      $('submitBtn').disabled = true;
+      msg.className = 'msg'; msg.textContent = '저장하는 중…';
+      try {
+        const res = await BV.submitVote(vote);
+        if (!res.ok) throw new Error(res.error || '저장 실패');
+        localStorage.setItem(MINE, JSON.stringify(vote));
+        msg.className = 'msg ok';
+        msg.textContent = res.updated ? '투표를 수정했어요. 고마워요!' : '투표 완료! 고마워요.';
+        $('doneBox').textContent = `${vote.name} 님의 투표가 저장됐어요. 바꾸고 싶으면 다시 제출하면 됩니다.`;
+        $('doneBox').hidden = false;
+        $('submitBtn').textContent = '투표 수정하기';
+        if (res.summary) renderResults(res.summary); else loadResults();
+        $('resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) {
+        msg.className = 'msg err'; msg.textContent = '저장하지 못했어요: ' + e.message;
+      } finally {
+        $('submitBtn').disabled = false;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>
