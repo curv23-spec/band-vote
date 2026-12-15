@@ -10,10 +10,13 @@
  *    - 액세스 권한: 모든 사용자
  *    배포 후 나오는 웹 앱 URL(…/exec)을 config.js 의 VOTE_API_URL 에 넣습니다.
  *
+ * 날짜는 중복 선택 가능 — 시트의 "날짜" 칸에 "1월 6일 (수), 1월 13일 (수)" 처럼 쉼표로 저장됩니다.
+ *
  * 공개 요청(summary)은 선택지별 득표 수만 돌려주고,
  * 이름·의견이 담긴 명단(admin)은 비밀번호가 맞을 때만 돌려줍니다.
  */
 
+const VERSION = 2; // 2: 날짜 중복 선택
 const SHEET_NAME = '투표';
 const HEADER = ['이름', '날짜', '장소', '기타 의견', '처음 제출', '마지막 제출', '수정 횟수'];
 
@@ -43,7 +46,11 @@ function vote_(p) {
   const comment = String(p.comment || '').trim();
   if (!name) return { ok: false, error: '이름을 입력해 주세요.' };
   if (name.length > 30) return { ok: false, error: '이름은 30자 이내로 입력해 주세요.' };
-  if (!DATES[p.date]) return { ok: false, error: '날짜를 골라 주세요.' };
+  // 날짜 중복 선택 (예전 페이지가 보내는 단일 date 도 받아 줌)
+  let dates = Array.isArray(p.dates) && p.dates.length ? p.dates : (p.date ? [p.date] : []);
+  dates = Object.keys(DATES).filter(function (id) { return dates.indexOf(id) >= 0; });
+  if (!dates.length) return { ok: false, error: '가능한 날짜를 하나 이상 골라 주세요.' };
+  const dateText = dates.map(function (id) { return DATES[id]; }).join(', ');
   if (!VENUES[p.venue]) return { ok: false, error: '장소를 골라 주세요.' };
   if (comment.length > 1000) return { ok: false, error: '의견은 1000자 이내로 입력해 주세요.' };
 
@@ -61,10 +68,10 @@ function vote_(p) {
     if (rowIndex > 0) {
       const old = values[rowIndex];
       sh.getRange(rowIndex + 1, 1, 1, HEADER.length).setValues([[
-        safe_(name), DATES[p.date], VENUES[p.venue], safe_(comment), old[4], now, (Number(old[6]) || 0) + 1,
+        safe_(name), dateText, VENUES[p.venue], safe_(comment), old[4], now, (Number(old[6]) || 0) + 1,
       ]]);
     } else {
-      sh.appendRow([safe_(name), DATES[p.date], VENUES[p.venue], safe_(comment), now, now, 0]);
+      sh.appendRow([safe_(name), dateText, VENUES[p.venue], safe_(comment), now, now, 0]);
     }
     SpreadsheetApp.flush();
     return { ok: true, updated: rowIndex > 0, summary: summary_(readRecords_()) };
@@ -88,10 +95,10 @@ function summary_(records) {
   Object.keys(DATES).forEach(function (k) { dates[k] = 0; });
   Object.keys(VENUES).forEach(function (k) { venues[k] = 0; });
   records.forEach(function (r) {
-    if (r.date in dates) dates[r.date]++;
+    r.dates.forEach(function (d) { if (d in dates) dates[d]++; });
     if (r.venue in venues) venues[r.venue]++;
   });
-  return { ok: true, total: records.length, dates: dates, venues: venues };
+  return { ok: true, v: VERSION, total: records.length, dates: dates, venues: venues };
 }
 
 function readRecords_() {
@@ -103,7 +110,7 @@ function readRecords_() {
     if (!String(v[0]).trim()) continue;
     out.push({
       name: String(v[0]),
-      date: dateId[v[1]] || String(v[1]),
+      dates: String(v[1] || '').split(/\s*,\s*/).filter(String).map(function (t) { return dateId[t] || t; }),
       venue: venueId[v[2]] || String(v[2]),
       comment: String(v[3] || ''),
       createdAt: iso_(v[4]),

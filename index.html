@@ -13,7 +13,7 @@
   <main class="wrap">
     <div class="eyebrow">January Band Workshop</div>
     <h1>1월 밴드 All-day<br>워크샵 + 합주 투표</h1>
-    <p class="lead">날짜와 장소를 하나씩 골라 주세요. 같은 이름으로 다시 투표하면 이전 투표가 수정됩니다.</p>
+    <p class="lead">가능한 날짜(중복 선택 가능)와 원하는 장소를 골라 주세요. 같은 이름으로 다시 투표하면 이전 투표가 수정됩니다.</p>
 
     <div class="banner" id="demoBanner" hidden>
       <b>미리보기 모드</b> · 투표가 지금 이 브라우저에만 저장됩니다. 실제 서비스에서는 구글 시트에 모입니다.
@@ -30,6 +30,7 @@
 
       <section class="card">
         <div class="q-head"><span class="q-num">2</span><h2 class="q-title">날짜 선택<span class="req">*</span></h2></div>
+        <p class="q-hint">가능한 날짜를 모두 골라 주세요. 둘 다 가능하면 둘 다 체크!</p>
         <div class="options two" id="dateOptions"></div>
       </section>
 
@@ -78,7 +79,7 @@
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     $('dateOptions').innerHTML = BV.DATES.map((d) => `
-      <label class="opt"><input type="radio" name="date" value="${d.id}">
+      <label class="opt"><input type="checkbox" name="date" value="${d.id}">
         <span class="box"><span class="dot"></span><span><span class="label">${esc(d.label)}</span><span class="meta">${esc(d.day)}</span></span></span>
       </label>`).join('');
 
@@ -93,7 +94,7 @@
     if (mine) {
       $('name').value = mine.name || '';
       $('comment').value = mine.comment || '';
-      const d = document.querySelector(`input[name=date][value="${mine.date}"]`); if (d) d.checked = true;
+      BV.datesOf(mine).forEach((id) => { const d = document.querySelector(`input[name=date][value="${id}"]`); if (d) d.checked = true; });
       const v = document.querySelector(`input[name=venue][value="${mine.venue}"]`); if (v) v.checked = true;
       $('doneBox').textContent = `${mine.name} 님은 이미 투표했어요. 내용을 바꿔서 다시 제출하면 수정됩니다.`;
       $('doneBox').hidden = false;
@@ -101,9 +102,10 @@
     }
 
     function renderResults(sum) {
+      // 비율은 참여 인원 대비 (날짜는 중복 선택이라 합이 100%를 넘을 수 있음)
+      const total = sum.total || 0;
       const group = (title, items, counts) => {
         const max = Math.max(0, ...items.map((it) => counts[it.id] || 0));
-        const total = items.reduce((a, it) => a + (counts[it.id] || 0), 0);
         return `<div class="result-group"><h3>${title}</h3>` + items.map((it) => {
           const n = counts[it.id] || 0;
           const pct = total ? Math.round((n / total) * 100) : 0;
@@ -112,7 +114,7 @@
         }).join('') + '</div>';
       };
       $('results').innerHTML =
-        group('날짜', BV.DATES, sum.dates || {}) +
+        group('날짜 (중복 선택)', BV.DATES, sum.dates || {}) +
         group('장소', BV.VENUES, sum.venues || {}) +
         `<div class="total">지금까지 ${sum.total || 0}명 참여 · 누가 어디에 투표했는지는 공개되지 않아요.</div>`;
       $('resultCard').hidden = false;
@@ -138,7 +140,7 @@
       ev.preventDefault();
       const vote = {
         name: $('name').value.trim(),
-        date: (document.querySelector('input[name=date]:checked') || {}).value || '',
+        dates: [...document.querySelectorAll('input[name=date]:checked')].map((el) => el.value),
         venue: (document.querySelector('input[name=venue]:checked') || {}).value || '',
         comment: $('comment').value.trim(),
       };

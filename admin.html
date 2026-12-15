@@ -79,12 +79,12 @@
       const n = records.length;
       $('count').textContent = `· ${n}명`;
 
-      const statFor = (items, field, label) => items.map((it) => {
-        const who = records.filter((r) => r[field] === it.id);
+      const statFor = (items, pick, label) => items.map((it) => {
+        const who = records.filter((r) => pick(r).includes(it.id));
         return { name: label(it.id), n: who.length, who };
       });
-      const dates = statFor(BV.DATES, 'date', dateLabel);
-      const venues = statFor(BV.VENUES, 'venue', venueLabel);
+      const dates = statFor(BV.DATES, (r) => BV.datesOf(r), dateLabel);
+      const venues = statFor(BV.VENUES, (r) => [r.venue], venueLabel);
       const top = (arr) => {
         const m = Math.max(0, ...arr.map((a) => a.n));
         const leaders = arr.filter((a) => a.n === m && m > 0);
@@ -92,14 +92,14 @@
       };
       $('stats').innerHTML = `
         <div class="stat"><div class="k">참여 인원</div><div class="v">${n}명</div></div>
-        <div class="stat"><div class="k">날짜 1위</div><div class="v">${esc(top(dates))}</div></div>
+        <div class="stat"><div class="k">가능 인원 최다 날짜</div><div class="v">${esc(top(dates))}</div></div>
         <div class="stat"><div class="k">장소 1위</div><div class="v">${esc(top(venues))}</div></div>`;
 
       const sorted = [...records].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
       $('rows').innerHTML = sorted.length ? sorted.map((r) => `
         <tr>
           <td class="nowrap"><b>${esc(r.name)}</b></td>
-          <td class="nowrap"><span class="pill">${esc(dateLabel(r.date))}</span></td>
+          <td class="nowrap">${BV.datesOf(r).map((d) => `<span class="pill">${esc(dateLabel(d))}</span>`).join(' ')}</td>
           <td class="nowrap"><span class="pill">${esc(venueLabel(r.venue))}</span></td>
           <td class="comment">${esc(r.comment) || '<span class="edited">-</span>'}</td>
           <td class="nowrap">${esc(fmt(r.updatedAt))}${r.edits ? `<div class="edited">수정 ${r.edits}회</div>` : ''}</td>
@@ -108,7 +108,7 @@
       const block = (title, arr) => `<div class="result-group"><h3>${title}</h3>` + arr.map((a) => `
         <div class="bar-row"><div class="bar-top"><span class="name">${esc(a.name)}</span><span class="n">${a.n}표</span></div>
         <div class="edited">${a.who.length ? a.who.map((r) => esc(r.name)).join(', ') : '-'}</div></div>`).join('') + '</div>';
-      $('byOption').innerHTML = block('날짜', dates) + block('장소', venues);
+      $('byOption').innerHTML = block('날짜 (중복 선택)', dates) + block('장소', venues);
     }
 
     async function load(pw) {
@@ -145,7 +145,7 @@
     $('csvBtn').addEventListener('click', () => {
       const q = (s) => '"' + String(s ?? '').replace(/"/g, '""') + '"';
       const lines = [['이름', '날짜', '장소', '기타 의견', '처음 제출', '마지막 제출', '수정 횟수'].map(q).join(',')]
-        .concat(records.map((r) => [r.name, dateLabel(r.date), venueLabel(r.venue), r.comment, r.createdAt, r.updatedAt, r.edits || 0].map(q).join(',')));
+        .concat(records.map((r) => [r.name, BV.datesOf(r).map(dateLabel).join(' / '), venueLabel(r.venue), r.comment, r.createdAt, r.updatedAt, r.edits || 0].map(q).join(',')));
       const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'band-vote.csv'; a.click();

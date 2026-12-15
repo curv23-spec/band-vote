@@ -13,18 +13,21 @@
   ];
 
   const API_URL = (window.VOTE_API_URL || '').trim();
-  const DEMO = !API_URL;
+  // 주소 끝에 ?demo 를 붙이면 실제 서버 대신 미리보기 모드로 열립니다 (테스트용).
+  const DEMO = !API_URL || /[?&]demo\b/.test(location.search);
   const DEMO_KEY = 'bandvote-demo-v1';
   const DEMO_ADMIN_PASSWORD = 'preview';
 
   const normName = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+  // 날짜는 중복 선택 가능: 기록마다 dates 배열 (예전 단일 date 기록도 읽을 수 있게)
+  const datesOf = (r) => (Array.isArray(r.dates) ? r.dates : r.date ? [r.date] : []);
 
   function summarize(records) {
     const dates = {}, venues = {};
     DATES.forEach((d) => (dates[d.id] = 0));
     VENUES.forEach((v) => (venues[v.id] = 0));
     records.forEach((r) => {
-      if (r.date in dates) dates[r.date]++;
+      datesOf(r).forEach((d) => { if (d in dates) dates[d]++; });
       if (r.venue in venues) venues[r.venue]++;
     });
     return { ok: true, total: records.length, dates, venues };
@@ -45,10 +48,10 @@
       const i = rs.findIndex((r) => normName(r.name) === normName(payload.name));
       let updated = false;
       if (i >= 0) {
-        rs[i] = { ...rs[i], name: payload.name.trim(), date: payload.date, venue: payload.venue, comment: payload.comment || '', updatedAt: now, edits: (rs[i].edits || 0) + 1 };
+        rs[i] = { ...rs[i], name: payload.name.trim(), dates: payload.dates, venue: payload.venue, comment: payload.comment || '', updatedAt: now, edits: (rs[i].edits || 0) + 1 };
         updated = true;
       } else {
-        rs.push({ name: payload.name.trim(), date: payload.date, venue: payload.venue, comment: payload.comment || '', createdAt: now, updatedAt: now, edits: 0 });
+        rs.push({ name: payload.name.trim(), dates: payload.dates, venue: payload.venue, comment: payload.comment || '', createdAt: now, updatedAt: now, edits: 0 });
       }
       demoSave(rs);
       return { ok: true, updated, summary: summarize(rs) };
@@ -64,7 +67,9 @@
   function validate(p) {
     if (!p.name || !String(p.name).trim()) return '이름을 입력해 주세요.';
     if (String(p.name).trim().length > 30) return '이름은 30자 이내로 입력해 주세요.';
-    if (!DATES.some((d) => d.id === p.date)) return '날짜를 골라 주세요.';
+    const ds = Array.isArray(p.dates) ? p.dates : [];
+    if (!ds.length) return '가능한 날짜를 하나 이상 골라 주세요.';
+    if (!ds.every((id) => DATES.some((d) => d.id === id))) return '날짜를 다시 골라 주세요.';
     if (!VENUES.some((v) => v.id === p.venue)) return '장소를 골라 주세요.';
     if (p.comment && String(p.comment).length > 1000) return '의견은 1000자 이내로 입력해 주세요.';
     return '';
@@ -85,9 +90,10 @@
   const call = (payload) => (DEMO ? demoCall(payload) : remoteCall(payload));
 
   window.BandVote = {
-    DATES, VENUES, DEMO, DEMO_ADMIN_PASSWORD, validate,
+    DATES, VENUES, DEMO, DEMO_ADMIN_PASSWORD, validate, datesOf,
     getSummary: () => call({ action: 'summary' }),
-    submitVote: (v) => call({ action: 'vote', ...v }),
+    // date(첫 날짜)도 함께 보내 예전 버전 Apps Script 와도 호환되게 함
+    submitVote: (v) => call({ action: 'vote', ...v, date: (v.dates || [])[0] || '' }),
     getAdmin: (password) => call({ action: 'admin', password }),
     resetDemo: () => localStorage.removeItem(DEMO_KEY),
   };
